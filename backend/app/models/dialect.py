@@ -16,7 +16,8 @@ class STTProvider(str, Enum):
 
 class TTSProvider(str, Enum):
     EDGE_TTS = "edge_tts"       # 微软 Edge TTS (粤语)
-    GPT_SOVITS = "gpt_sovits"   # GPT-SoVITS (台语，预留)
+    FISH_SPEECH = "fish_speech"  # Fish Speech (台语)
+    GPT_SOVITS = "gpt_sovits"   # GPT-SoVITS (预留)
 
 
 class DialectConfig(BaseModel):
@@ -35,7 +36,7 @@ DIALECT_CONFIGS: Dict[DialectType, DialectConfig] = {
         type=DialectType.CANTONESE,
         display_name="粵語",
         stt_provider=STTProvider.WHISPER,
-        stt_config={"language": "zh"},  # Whisper 语言代码
+        stt_config={"language": "zh"},
         tts_provider=TTSProvider.EDGE_TTS,
         tts_config={"voice": "zh-HK-HiuGaaiNeural"},
         prompt_file="cantonese.txt",
@@ -45,8 +46,8 @@ DIALECT_CONFIGS: Dict[DialectType, DialectConfig] = {
         display_name="台語",
         stt_provider=STTProvider.WHISPER,
         stt_config={"language": "zh"},
-        tts_provider=TTSProvider.EDGE_TTS,
-        tts_config={"voice": "zh-TW-YunJheNeural"},
+        tts_provider=TTSProvider.FISH_SPEECH,
+        tts_config={"voice": "zh-TW-YunJheNeural"},  # Edge TTS 降级用
         prompt_file="taiwanese.txt",
     ),
 }

@@ -25,6 +25,7 @@ interface ConversationState {
   setRecordingState: (state: RecordingState) => void;
   setTranscription: (text: string | null) => void;
   setResponse: (text: string | null) => void;
+  appendResponse: (chunk: string) => void;
   addMessage: (message: ConversationMessage) => void;
   setError: (error: string | null) => void;
   reset: () => void;
@@ -44,6 +45,10 @@ export const useConversationStore = create<ConversationState>((set) => ({
   setRecordingState: (state) => set({ recordingState: state }),
   setTranscription: (text) => set({ currentTranscription: text }),
   setResponse: (text) => set({ currentResponse: text }),
+  appendResponse: (chunk) =>
+    set((state) => ({
+      currentResponse: (state.currentResponse || '') + chunk,
+    })),
   addMessage: (message) =>
     set((state) => ({ messages: [...state.messages, message] })),
   setError: (error) =>

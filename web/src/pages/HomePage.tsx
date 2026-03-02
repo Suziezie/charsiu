@@ -28,6 +28,7 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
     setRecordingState,
     setTranscription,
     setResponse,
+    appendResponse,
     addMessage,
     setError,
   } = useConversationStore();
@@ -50,6 +51,17 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
 
     const unsubscribe = wsService.onMessage((message: ServerMessage) => {
       switch (message.type) {
+        case 'greeting':
+          // 开场白消息 —— 显示 AI 介绍
+          addMessage({
+            id: 'greeting_' + Date.now().toString(),
+            role: 'assistant',
+            text: message.text,
+            dialect: message.dialect,
+            timestamp: Date.now(),
+          });
+          break;
+
         case 'transcription_complete':
           setTranscription(message.text);
           addMessage({
@@ -59,8 +71,14 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
             dialect: message.dialect,
             timestamp: Date.now(),
           });
-          // 用户消息已保存到历史，清空当前转录显示
           setTranscription(null);
+          break;
+
+        case 'llm_chunk':
+          // 流式 LLM 文本块
+          if (!message.done) {
+            appendResponse(message.chunk);
+          }
           break;
 
         case 'llm_response':
@@ -82,11 +100,9 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
             audioData: message.audio_data,
             timestamp: Date.now(),
           });
-          // 清空当前显示，已保存到历史记录
           setTranscription(null);
           setResponse(null);
           setRecordingState('playing');
-          // 播放音频
           console.log('[HomePage] 调用 audioService.playBase64Audio...');
           audioService
             .playBase64Audio(message.audio_data, message.audio_format)

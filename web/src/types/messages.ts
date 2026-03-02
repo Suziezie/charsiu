@@ -73,6 +73,13 @@ export interface LLMResponseMessage {
   dialect: DialectType;
 }
 
+export interface LLMChunkMessage {
+  type: 'llm_chunk';
+  session_id: string;
+  chunk: string;
+  done: boolean;
+}
+
 export interface AudioResponseMessage {
   type: 'audio_response';
   session_id: string;
@@ -89,12 +96,24 @@ export interface ErrorMessage {
   message: string;
 }
 
+export interface GreetingMessage {
+  type: 'greeting';
+  session_id: string;
+  text: string;
+  dialect: DialectType;
+  audio_data?: string;
+  audio_format?: string;
+  duration_ms?: number;
+}
+
 export type ServerMessage =
   | RecordingStartedMessage
   | TranscriptionProgressMessage
   | TranscriptionCompleteMessage
   | LLMResponseMessage
+  | LLMChunkMessage
   | AudioResponseMessage
+  | GreetingMessage
   | ErrorMessage;
 
 // ==================== 对话消息 ====================

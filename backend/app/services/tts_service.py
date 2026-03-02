@@ -39,20 +39,46 @@ class TTSService:
         """将文本合成为方言语音"""
         config = get_dialect_config(dialect)
 
+        if config.tts_provider == TTSProvider.FISH_SPEECH:
+            result = await self._fish_speech_synthesize(text, dialect)
+            if result:
+                return result
+            # Fish Speech 失败则降级到 Edge TTS
+            logger.warning("Fish Speech 失败，降级到 Edge TTS")
+            return await self._edge_tts_synthesize(text, dialect)
+
         if config.tts_provider == TTSProvider.GPT_SOVITS:
             return await self._gpt_sovits_synthesize(text, dialect)
 
         # Edge TTS (粤语)
         return await self._edge_tts_synthesize(text, dialect)
 
+    async def _fish_speech_synthesize(
+        self, text: str, dialect: DialectType
+    ) -> Optional[TTSResult]:
+        """使用 Fish Speech 合成台语语音"""
+        try:
+            from app.services.fish_tts_service import fish_tts_service
+
+            result = await fish_tts_service.synthesize(text)
+            if result:
+                return TTSResult(
+                    audio_bytes=result.audio_bytes,
+                    audio_format=result.audio_format,
+                    duration_ms=result.duration_ms,
+                )
+            return None
+        except Exception as e:
+            logger.error(f"Fish Speech 合成失败: {e}")
+            return None
+
     async def _edge_tts_synthesize(self, text: str, dialect: DialectType) -> TTSResult:
-        """使用 Edge TTS 合成粤语语音"""
+        """使用 Edge TTS 合成语音"""
         config = get_dialect_config(dialect)
         voice = config.tts_config.get("voice", "zh-HK-HiuGaaiNeural")
 
-        # 检查文本是否为空
         if not text or not text.strip():
-            logger.warning(f"TTS 文本为空，返回静音")
+            logger.warning("TTS 文本为空，返回静音")
             return self._silence_fallback("无内容")
 
         try:
@@ -63,7 +89,6 @@ class TTSService:
             communicate = edge_tts.Communicate(text, voice=voice)
             await communicate.save(mp3_path)
 
-            # 读取 MP3 数据
             with open(mp3_path, "rb") as f:
                 mp3_bytes = f.read()
             
@@ -77,7 +102,6 @@ class TTSService:
 
             logger.info(f"Edge TTS 合成完成 [{dialect.value}]: voice={voice}, {len(mp3_bytes)} bytes, {duration_ms}ms")
 
-            # 转换为 WAV 格式以确保浏览器兼容性
             wav_bytes = self._mp3_to_wav(mp3_bytes)
 
             return TTSResult(
@@ -88,13 +112,11 @@ class TTSService:
 
         except Exception as e:
             logger.error(f"Edge TTS 合成失败: {e}")
-            # 尝试使用本地 TTS 或返回更明显的错误提示
             return await self._local_tts_fallback(text, dialect)
 
     def _mp3_to_wav(self, mp3_bytes: bytes) -> bytes:
         """将 MP3 转换为 WAV 格式"""
         try:
-            # 尝试使用 pydub
             from pydub import AudioSegment
             import io
             
@@ -109,9 +131,7 @@ class TTSService:
             return mp3_bytes
 
     async def _local_tts_fallback(self, text: str, dialect: DialectType) -> TTSResult:
-        """
-        本地 TTS 降级方案 - 使用 pyttsx3 或其他本地 TTS 引擎
-        """
+        """本地 TTS 降级方案"""
         try:
             import pyttsx3
             import tempfile
@@ -120,7 +140,6 @@ class TTSService:
             engine = pyttsx3.init()
             engine.setProperty('rate', 150)
             
-            # 创建临时 WAV 文件
             with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp:
                 wav_path = tmp.name
             
@@ -131,7 +150,7 @@ class TTSService:
                 wav_bytes = f.read()
             os.unlink(wav_path)
             
-            duration_ms = len(text) * 200  # 粗略估算
+            duration_ms = len(text) * 200
             
             logger.info(f"本地 TTS 合成完成: {len(wav_bytes)} bytes")
             return TTSResult(
@@ -144,12 +163,12 @@ class TTSService:
             return self._silence_fallback(text)
 
     async def _gpt_sovits_synthesize(self, text: str, dialect: DialectType) -> TTSResult:
-        """
-        GPT-SoVITS 台语语音合成 (预留)。
-        当前返回静音占位，待用户提供训练音频后接入真实模型。
-        """
-        logger.info(f"GPT-SoVITS 台语 TTS 尚未接入，返回静音占位: {text[:30]}...")
-        return await self._local_tts_fallback(text, dialect)
+        """GPT-SoVITS 台语语音合成 (预留)"""
+        logger.info(f"GPT-SoVITS 台语 TTS 尚未接入，降级到 Fish Speech / Edge TTS")
+        result = await self._fish_speech_synthesize(text, dialect)
+        if result:
+            return result
+        return await self._edge_tts_synthesize(text, dialect)
 
     def _silence_fallback(self, text: str) -> TTSResult:
         """生成静音音频作为降级方案"""

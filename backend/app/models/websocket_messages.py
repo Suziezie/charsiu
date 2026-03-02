@@ -52,7 +52,9 @@ class ServerMessageType(str, Enum):
     TRANSCRIPTION_PROGRESS = "transcription_progress"
     TRANSCRIPTION_COMPLETE = "transcription_complete"
     LLM_RESPONSE = "llm_response"
+    LLM_CHUNK = "llm_chunk"          # 流式 LLM 文本块
     AUDIO_RESPONSE = "audio_response"
+    GREETING = "greeting"             # 开场白
     ERROR = "error"
 
 
@@ -90,6 +92,25 @@ class AudioResponseMessage(BaseModel):
     audio_format: str     # mp3 / wav
     duration_ms: int
     text: str             # 回答文本 (用于展示)
+
+
+class LLMChunkMessage(BaseModel):
+    """流式 LLM 文本块"""
+    type: str = ServerMessageType.LLM_CHUNK
+    session_id: str
+    chunk: str            # 本次增量文本
+    done: bool = False    # 是否完成
+
+
+class GreetingMessage(BaseModel):
+    """开场白消息"""
+    type: str = ServerMessageType.GREETING
+    session_id: str
+    text: str
+    dialect: str
+    audio_data: Optional[str] = None
+    audio_format: Optional[str] = None
+    duration_ms: Optional[int] = None
 
 
 class ErrorMessage(BaseModel):

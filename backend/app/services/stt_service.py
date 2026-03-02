@@ -20,7 +20,7 @@ logger = logging.getLogger("charsiu.stt")
 
 
 class STTService:
-    """语音识别服务 —— 按方言路由到不同 STT 供应商"""
+    """语音识别服务 —— 按方言路由到不同 STT 供应商，并集成 RAG 纠错"""
 
     def __init__(self):
         self._whisper_model = None
@@ -40,18 +40,40 @@ class STTService:
         dialect: Optional[DialectType] = None,
     ) -> DialectDetectionResult:
         """
-        识别音频内容，按方言路由到对应 STT 供应商：
-        - 粤语 → 本地 Whisper 模型
-        - 台语 → Taiwan-Tongues ASR
+        识别音频内容:
+        1. 按方言路由到对应 STT 供应商
+        2. ASR 完成后通过 RAG 纠错
         """
         target_dialect = dialect or DialectType.CANTONESE
         config = get_dialect_config(target_dialect)
 
         if config.stt_provider == STTProvider.TAIWANESE_ASR:
-            return await taiwanese_asr_service.recognize(audio_bytes)
+            result = await taiwanese_asr_service.recognize(audio_bytes)
+        else:
+            result = await self._whisper_recognize(audio_bytes, target_dialect)
 
-        # Whisper (粤语)
-        return await self._whisper_recognize(audio_bytes, target_dialect)
+        # RAG 纠错
+        corrected_text = await self._rag_correct(result.text, result.dialect)
+        if corrected_text != result.text:
+            logger.info(
+                f"RAG 纠错: '{result.text}' → '{corrected_text}'"
+            )
+            result = DialectDetectionResult(
+                dialect=result.dialect,
+                confidence=result.confidence,
+                text=corrected_text,
+            )
+
+        return result
+
+    async def _rag_correct(self, text: str, dialect: DialectType) -> str:
+        """调用 RAG 服务进行纠错"""
+        try:
+            from app.services.rag_service import rag_service
+            return await rag_service.correct(text, dialect)
+        except Exception as e:
+            logger.warning(f"RAG 纠错失败: {e}，返回原始文本")
+            return text
 
     async def _whisper_recognize(
         self,
@@ -66,11 +88,9 @@ class STTService:
 
         logger.info(f"开始 Whisper 识别: {len(audio_bytes)} bytes, language={language}")
 
-        # 将 PCM 字节转换为 WAV 文件供 Whisper 处理
         wav_path = self._pcm_to_wav_file(audio_bytes)
 
         try:
-            # Whisper 是同步的，在线程池中运行以避免阻塞
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
                 None,
@@ -89,7 +109,6 @@ class STTService:
             )
 
         finally:
-            # 清理临时文件
             import os
             if os.path.exists(wav_path):
                 os.unlink(wav_path)
@@ -100,7 +119,7 @@ class STTService:
         result = model.transcribe(
             audio_path,
             language=language,
-            fp16=False,  # CPU 兼容
+            fp16=False,
         )
         return result
 
