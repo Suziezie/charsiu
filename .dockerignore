@@ -1,0 +1,41 @@
+# Docker构建排除文件
+# 排除不需要复制到镜像的文件
+
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+
+# Node.js
+node_modules
+*.log
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info
+.venv
+venv/
+
+# 测试文件
+tests/
+*.test.py
+
+# 文档
+*.md
+!README.md
+
+# 环境配置
+.env
+.env.*
+
+# Windows
+*.bat
+*.ps1
+Thumbs.db

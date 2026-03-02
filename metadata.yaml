@@ -1,0 +1,4 @@
+# 魔搭创空间元数据配置
+sdk_type: docker
+port: 7860
+resource_configuration: platform/2v-cpu-16g-mem

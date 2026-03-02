@@ -1,0 +1,39 @@
+{
+  "sdk_type": "docker",
+  "port": 7860,
+  "resource_configuration": "platform/2v-cpu-16g-mem",
+  "environment_variables": [
+    {
+      "name": "APP_HOST",
+      "value": "0.0.0.0"
+    },
+    {
+      "name": "APP_PORT",
+      "value": "8000"
+    },
+    {
+      "name": "DEBUG",
+      "value": "false"
+    },
+    {
+      "name": "WHISPER_MODEL",
+      "value": "small"
+    },
+    {
+      "name": "MODELSCOPE_BASE_URL",
+      "value": "https://api-inference.modelscope.cn/v1"
+    },
+    {
+      "name": "MODELSCOPE_MODEL",
+      "value": "Qwen/Qwen3-8B"
+    },
+    {
+      "name": "MODELSCOPE_KEY",
+      "value": "${MODELSCOPE_KEY}"
+    },
+    {
+      "name": "AUDIO_STORAGE_DIR",
+      "value": "/tmp/audio_cache"
+    }
+  ]
+}

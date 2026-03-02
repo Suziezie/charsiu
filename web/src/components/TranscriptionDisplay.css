@@ -1,0 +1,58 @@
+.transcription-container {
+  flex: 1;
+  padding: 10px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow-y: auto;
+  max-height: calc(100vh - 300px);
+  min-height: 200px;
+}
+
+.placeholder {
+  text-align: center;
+  color: #999;
+  font-size: 16px;
+  margin-bottom: 40px;
+}
+
+.bubble {
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+  max-width: 90%;
+}
+
+.user-bubble {
+  background-color: #F0F0F0;
+  align-self: flex-end;
+}
+
+.assistant-bubble {
+  background-color: #FFF3ED;
+  align-self: flex-start;
+}
+
+.bubble-label {
+  display: block;
+  font-size: 11px;
+  color: #999;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+
+.bubble-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #333;
+}
+
+.bubble-text.response {
+  color: #FF6B35;
+}
+
+.bubble-text.processing {
+  color: #FF9500;
+  font-style: italic;
+}

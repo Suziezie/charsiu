@@ -1,0 +1,110 @@
+.voice-button-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  position: relative;
+}
+
+.pulse-ring {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background-color: transparent;
+  transition: all 0.3s ease;
+}
+
+.pulse-ring.active {
+  background-color: rgba(255, 59, 48, 0.2);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.5;
+  }
+}
+
+.voice-button {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background-color: #FF6B35;
+  box-shadow: 0 4px 20px rgba(255, 107, 53, 0.4);
+  transition: all 0.2s ease;
+  position: relative;
+  z-index: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.voice-button:hover:not(:disabled) {
+  transform: scale(1.02);
+  box-shadow: 0 6px 24px rgba(255, 107, 53, 0.5);
+}
+
+.voice-button.pressed {
+  transform: scale(0.95);
+}
+
+.voice-button.idle {
+  background-color: #FF6B35;
+}
+
+.voice-button.recording {
+  background-color: #FF3B30;
+  box-shadow: 0 4px 20px rgba(255, 59, 48, 0.5);
+}
+
+.voice-button.processing {
+  background-color: #FF9500;
+  cursor: wait;
+}
+
+.voice-button.playing {
+  background-color: #34C759;
+}
+
+.voice-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.voice-button .icon {
+  font-size: 36px;
+  line-height: 1;
+}
+
+.voice-button .label {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 处理中旋转动画 */
+.voice-button.processing .icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

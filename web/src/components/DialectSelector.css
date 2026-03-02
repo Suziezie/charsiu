@@ -1,0 +1,51 @@
+.dialect-selector {
+  padding: 16px 0;
+}
+
+.dialect-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #666;
+  margin: 0 0 12px 20px;
+}
+
+.dialect-grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 16px;
+  gap: 8px;
+}
+
+.dialect-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 20px;
+  border: none;
+  background-color: #F0F0F0;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dialect-chip:hover {
+  background-color: #E5E5E5;
+}
+
+.dialect-chip.selected {
+  background-color: #FF6B35;
+}
+
+.dialect-chip.selected .dialect-name {
+  color: #ffffff;
+}
+
+.dialect-emoji {
+  font-size: 16px;
+}
+
+.dialect-name {
+  font-size: 14px;
+  color: #333;
+  font-weight: 500;
+}

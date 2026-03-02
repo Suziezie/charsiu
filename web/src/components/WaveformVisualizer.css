@@ -1,0 +1,15 @@
+.waveform-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+  gap: 4px;
+}
+
+.waveform-bar {
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  transition: transform 0.1s ease, background-color 0.3s ease;
+  transform: scaleY(0.3);
+}
