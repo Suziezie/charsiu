@@ -2,10 +2,12 @@ import { CONFIG } from '../constants/config';
 import type { ClientMessage, ServerMessage } from '../types/messages';
 
 type MessageHandler = (message: ServerMessage) => void;
+type ConnectHandler = () => void;
 
 class WebSocketService {
   private ws: WebSocket | null = null;
   private messageHandlers: Set<MessageHandler> = new Set();
+  private connectHandlers: Set<ConnectHandler> = new Set();
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
   private _isConnected = false;
@@ -26,6 +28,8 @@ class WebSocketService {
         console.log('[WS] Connected');
         this._isConnected = true;
         this.reconnectAttempts = 0;
+        // 触发连接回调
+        this.connectHandlers.forEach((handler) => handler());
       };
 
       this.ws.onmessage = (event: MessageEvent) => {
@@ -68,9 +72,10 @@ class WebSocketService {
 
   send(message: ClientMessage): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
+      console.log('[WS] Sending:', message.type, message);
       this.ws.send(JSON.stringify(message));
     } else {
-      console.warn('[WS] Not connected, message dropped');
+      console.warn('[WS] Not connected, message dropped', message.type);
     }
   }
 
@@ -78,6 +83,17 @@ class WebSocketService {
     this.messageHandlers.add(handler);
     return () => {
       this.messageHandlers.delete(handler);
+    };
+  }
+
+  onConnect(handler: ConnectHandler): () => void {
+    this.connectHandlers.add(handler);
+    // 如果已经连接，立即触发
+    if (this._isConnected) {
+      handler();
+    }
+    return () => {
+      this.connectHandlers.delete(handler);
     };
   }
 

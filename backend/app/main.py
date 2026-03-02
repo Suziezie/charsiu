@@ -96,7 +96,15 @@ def create_app() -> FastAPI:
             else:
                 logger.warning("FFmpeg 可能不可用")
         except FileNotFoundError:
-            logger.warning("FFmpeg 未找到，请确保已正确安装并配置路径")
+            # 尝试使用 imageio-ffmpeg 提供的 FFmpeg 二进制
+            try:
+                import imageio_ffmpeg
+                ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
+                ffmpeg_dir = os.path.dirname(ffmpeg_path)
+                os.environ["PATH"] = ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
+                logger.info(f"使用 imageio-ffmpeg 提供的 FFmpeg: {ffmpeg_path}")
+            except ImportError:
+                logger.warning("FFmpeg 未找到，请确保已正确安装并配置路径")
         except Exception as e:
             logger.warning(f"FFmpeg 验证失败: {e}")
         

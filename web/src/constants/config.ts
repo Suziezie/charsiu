@@ -1,7 +1,12 @@
 export const CONFIG = {
-  // 后端 WebSocket 地址 (生产环境使用相对路径，通过Nginx反向代理)
-  WS_URL: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
-  API_URL: (location.protocol === 'https:' ? 'https://' : 'http://') + location.host + '/api',
+  // 后端 WebSocket 地址
+  // 开发环境直接连接后端，生产环境使用相对路径
+  WS_URL: import.meta.env.DEV 
+    ? 'ws://localhost:8000/ws'
+    : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
+  API_URL: import.meta.env.DEV
+    ? 'http://localhost:8000/api'
+    : (location.protocol === 'https:' ? 'https://' : 'http://') + location.host + '/api',
 
   // 录音配置
   AUDIO: {

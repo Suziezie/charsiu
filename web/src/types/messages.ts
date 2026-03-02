@@ -6,6 +6,12 @@ export type RecordingState = 'idle' | 'recording' | 'processing' | 'playing' | '
 
 // ==================== 客户端 → 服务器 ====================
 
+export interface InitMessage {
+  type: 'init';
+  session_id: string;
+  dialect: DialectType;
+}
+
 export interface StartRecordingMessage {
   type: 'start_recording';
   session_id: string;
@@ -38,6 +44,7 @@ export interface SetDialectMessage {
 }
 
 export type ClientMessage =
+  | InitMessage
   | StartRecordingMessage
   | AudioChunkMessage
   | StopRecordingMessage

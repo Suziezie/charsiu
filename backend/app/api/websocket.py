@@ -32,7 +32,7 @@ from app.services.session_manager import session_manager
 from app.services.stt_service import stt_service
 from app.services.tts_service import tts_service
 
-logger = logging.getLogger("charsiu.ws")
+logger = logging.getLogger("charsiu")
 
 router = APIRouter()
 
@@ -48,21 +48,26 @@ GREETINGS = {
     ),
 }
 
-# 已发送过开场白的会话
+# 已发送过开场白的会话 (按 session_id 追踪，防止重连重复发送)
 _greeted_sessions: set = set()
 
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     connection_id = str(uuid.uuid4())
+    logger.info(f"新 WebSocket 连接请求: {connection_id}")
     await ws_manager.connect(connection_id, websocket)
+    logger.info(f"WebSocket 连接已建立: {connection_id}")
 
     try:
         while True:
             data = await websocket.receive_json()
             msg_type = data.get("type")
 
-            if msg_type == "start_recording":
+            if msg_type == "init":
+                await _handle_init(connection_id, data)
+
+            elif msg_type == "start_recording":
                 await _handle_start_recording(connection_id, data)
 
             elif msg_type == "audio_chunk":
@@ -97,8 +102,36 @@ async def websocket_endpoint(websocket: WebSocket):
         ws_manager.disconnect(connection_id)
 
 
+async def _handle_init(connection_id: str, data: dict):
+    """
+    处理初始化消息 —— WebSocket 连接后前端立即发送
+    创建会话、设置方言、发送开场白
+    """
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    dialect_str = data.get("dialect", "cantonese")
+
+    try:
+        dialect = DialectType(dialect_str)
+    except ValueError:
+        dialect = DialectType.CANTONESE
+
+    # 创建或获取会话
+    session = session_manager.get_or_create_session(session_id)
+    session.manual_dialect = dialect  # 设置用户选择的方言
+
+    ws_manager._conn_session_map[connection_id] = session_id
+    ws_manager._sessions[session_id] = session
+
+    logger.info(f"初始化会话: session={session_id}, dialect={dialect.value}")
+
+    # 首次连接发送开场白（按 session_id 追踪，防止重连重复发送）
+    if session_id not in _greeted_sessions:
+        _greeted_sessions.add(session_id)
+        await _send_greeting(connection_id, session_id, dialect)
+
+
 async def _handle_start_recording(connection_id: str, data: dict):
-    """处理开始录音 + 发送开场白"""
+    """处理开始录音"""
     session_id = data.get("session_id", str(uuid.uuid4()))
     session = session_manager.get_or_create_session(session_id)
     session.clear_audio_buffer()
@@ -111,11 +144,6 @@ async def _handle_start_recording(connection_id: str, data: dict):
         RecordingStartedMessage(session_id=session_id).model_dump(),
     )
     logger.info(f"开始录音: session={session_id}")
-
-    # 首次交互发送开场白
-    if session_id not in _greeted_sessions:
-        _greeted_sessions.add(session_id)
-        await _send_greeting(connection_id, session_id, session.active_dialect)
 
 
 async def _send_greeting(
