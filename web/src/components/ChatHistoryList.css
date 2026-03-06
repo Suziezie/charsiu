@@ -1,0 +1,91 @@
+.chat-history-list {
+  padding: 8px 0;
+}
+
+.empty-history {
+  text-align: center;
+  padding: 20px 10px;
+  color: #999;
+}
+
+.empty-history p {
+  margin: 8px 0;
+}
+
+.empty-hint {
+  font-size: 13px;
+  color: #bbb;
+}
+
+.history-item {
+  background: white;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  overflow: hidden;
+  border: 1px solid transparent;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.history-item:hover {
+  background: #FFF8F5;
+  transform: translateX(2px);
+}
+
+.history-item.active {
+  background: #FFF3ED;
+  border-color: #FF6B35;
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.history-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-time {
+  font-size: 12px;
+  color: #999;
+}
+
+.delete-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: all 0.2s;
+}
+
+.history-item:hover .delete-btn {
+  opacity: 1;
+}
+
+.delete-btn:hover {
+  background: #FFE5E5;
+  transform: scale(1.1);
+}

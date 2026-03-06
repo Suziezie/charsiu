@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import { useConversationStore } from '../stores/conversationStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useChatHistoryStore } from '../stores/chatHistoryStore';
 import { wsService } from '../services/websocket';
 import { audioService } from '../services/audio';
 import { VoiceButton } from '../components/VoiceButton';
@@ -13,10 +14,14 @@ import type { ServerMessage, DialectType } from '../types/messages';
 import './HomePage.css';
 
 interface HomePageProps {
-  onNavigateSettings: () => void;
+  activeSessionId: string | null;
+  onSelectSession: (sessionId: string) => void;
+  onNewChat: () => void;
+  currentTitle?: string;
+  onUpdateTitle?: (title: string) => void;
 }
 
-export function HomePage({ onNavigateSettings }: HomePageProps) {
+export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentTitle, onUpdateTitle }: HomePageProps) {
   const {
     sessionId,
     recordingState,
@@ -30,12 +35,68 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
     setResponse,
     addMessage,
     setError,
+    reset,
   } = useConversationStore();
 
   const { selectedDialect, setSelectedDialect, language } = useSettingsStore();
+  const { addMessageToCurrentSession, getSessionById, updateSessionTitle } = useChatHistoryStore();
   const t = useMemo(() => getI18n(language), [language]);
   const sessionIdRef = useRef<string>(sessionId || generateSessionId());
   const [volumeLevel, setVolumeLevel] = useState(0);
+
+  // 使用一个 ref 来跟踪当前会话是否已生成标题（避免组件重渲染时重置）
+  const sessionTitleGeneratedRef = useRef<Set<string>>(new Set());
+
+  // 生成智能标题（基于用户的第一条消息）
+  const generateSmartTitle = (firstMessage: string): string => {
+    // 截取前 20 个字作为标题
+    const maxLength = 20;
+    if (firstMessage.length <= maxLength) {
+      return firstMessage;
+    }
+    return firstMessage.substring(0, maxLength) + '...';
+  };
+
+  // 如果选择了历史会话，加载该会话的消息
+  useEffect(() => {
+    // 清理之前的定时器
+    const timers: number[] = [];
+
+    if (activeSessionId) {
+      const session = getSessionById(activeSessionId);
+      if (session && session.messages.length > 0) {
+        console.log('加载历史会话:', session.title, '消息数量:', session.messages.length);
+        // 先重置 conversationStore 中的 messages，再加载新会话的消息
+        reset();
+        // 清空当前转录和回复
+        setTranscription(null);
+        setResponse(null);
+        // 将历史消息添加到当前显示（一条一条添加，避免覆盖）
+        session.messages.forEach((msg, index) => {
+          const timer = setTimeout(() => {
+            addMessage(msg);
+          }, index * 100); // 逐条显示，有动画效果
+          timers.push(timer);
+        });
+        // 标记已生成过标题（因为这是历史会话）
+        sessionTitleGeneratedRef.current.add(activeSessionId);
+      } else {
+        // 如果是新会话（没有消息），确保状态是干净的
+        console.log('新对话，无历史消息');
+        // 重置所有状态
+        reset();
+        setTranscription(null);
+        setResponse(null);
+        // 重置标题生成标记，允许重新生成标题
+        sessionTitleGeneratedRef.current.delete(activeSessionId);
+      }
+    }
+
+    // 清理函数
+    return () => {
+      timers.forEach(timer => clearTimeout(timer));
+    };
+  }, [activeSessionId]);
 
   useEffect(() => {
     if (!sessionId) {
@@ -49,17 +110,52 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
   useEffect(() => {
     wsService.connect();
 
-    const unsubscribe = wsService.onMessage((message: ServerMessage) => {
+    // 连接成功后发送 init 消息
+    const unsubscribeConnect = wsService.onConnect(() => {
+      console.log('[HomePage] WebSocket 已连接，发送 init 消息');
+      wsService.send({
+        type: 'init',
+        session_id: sessionIdRef.current,
+        dialect: selectedDialect,
+      });
+    });
+
+    const unsubscribeMessage = wsService.onMessage((message: ServerMessage) => {
       switch (message.type) {
+        case 'greeting':
+          // 开场白消息
+          console.log('[HomePage] 收到 greeting:', message.text);
+          setResponse(message.text);
+          break;
+
         case 'transcription_complete':
           setTranscription(message.text);
-          addMessage({
+          const userMsg = {
             id: Date.now().toString(),
-            role: 'user',
+            role: 'user' as const,
             text: message.text,
             dialect: message.dialect,
             timestamp: Date.now(),
-          });
+          };
+          addMessage(userMsg);
+          // 添加消息并获取实际使用的会话 ID
+          const actualSessionId = addMessageToCurrentSession(userMsg);
+          console.log('消息添加到会话:', actualSessionId);
+
+          // 如果是第一条消息且还未生成标题，生成智能标题
+          if (actualSessionId && !sessionTitleGeneratedRef.current.has(actualSessionId)) {
+            sessionTitleGeneratedRef.current.add(actualSessionId);
+            const generatedTitle = generateSmartTitle(message.text);
+            console.log('生成新标题:', generatedTitle, '会话 ID:', actualSessionId);
+            // 同时存储标题和原始消息
+            updateSessionTitle(actualSessionId, generatedTitle, message.text);
+            // 验证更新后的标题
+            setTimeout(() => {
+              const session = getSessionById(actualSessionId);
+              console.log('更新后会话标题:', session?.title, '原始消息:', session?.originalFirstMessage);
+            }, 100);
+          }
+
           // 用户消息已保存到历史，清空当前转录显示
           setTranscription(null);
           break;
@@ -70,19 +166,8 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
           break;
 
         case 'llm_response':
-          // LLM 完整回答（流式结束标记）
+          // LLM 完整回答
           setResponse(message.text);
-          break;
-
-        case 'welcome':
-          // 开场白消息：添加到对话历史
-          addMessage({
-            id: 'welcome_' + Date.now().toString(),
-            role: 'assistant',
-            text: message.text,
-            dialect: message.dialect,
-            timestamp: Date.now(),
-          });
           break;
 
         case 'audio_response':
@@ -92,14 +177,16 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
             dataLength: message.audio_data?.length || 0,
             textPreview: message.text?.slice(0, 50),
           });
-          addMessage({
+          const assistantMsg = {
             id: Date.now().toString(),
-            role: 'assistant',
+            role: 'assistant' as const,
             text: message.text,
             dialect: selectedDialect,
             audioData: message.audio_data,
             timestamp: Date.now(),
-          });
+          };
+          addMessage(assistantMsg);
+          addMessageToCurrentSession(assistantMsg);
           // 清空当前显示，已保存到历史记录
           setTranscription(null);
           setResponse(null);
@@ -126,7 +213,8 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
     });
 
     return () => {
-      unsubscribe();
+      unsubscribeConnect();
+      unsubscribeMessage();
       wsService.disconnect();
     };
   }, [selectedDialect, setTranscription, addMessage, setResponse, setRecordingState, setError]);
@@ -227,16 +315,10 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
 
   return (
     <div className="home-page">
-      {/* Header */}
-      <header className="header">
-        <div className="header-left">
-          <h1 className="title">{t.appName}</h1>
-          <span className="subtitle">Char Siu</span>
-        </div>
-        <button className="settings-btn" onClick={onNavigateSettings}>
-          ⚙️
-        </button>
-      </header>
+      {/* 新对话按钮 */}
+      <button className="new-chat-btn" onClick={onNewChat}>
+        ➕ 新对话
+      </button>
 
       {/* 方言选择器 */}
       <DialectSelector
