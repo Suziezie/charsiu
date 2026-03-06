@@ -110,7 +110,7 @@ export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentT
   useEffect(() => {
     wsService.connect();
 
-    // 连接成功后发送 init 消息
+    // 连接成功后立即发送 init 消息，获取 greeting
     const unsubscribeConnect = wsService.onConnect(() => {
       console.log('[HomePage] WebSocket 已连接，发送 init 消息');
       wsService.send({
@@ -126,6 +126,17 @@ export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentT
           // 开场白消息
           console.log('[HomePage] 收到 greeting:', message.text);
           setResponse(message.text);
+          // 如果有音频数据，直接播放
+          if (message.audio_data) {
+            setRecordingState('playing');
+            audioService
+              .playBase64Audio(message.audio_data, message.audio_format || 'wav')
+              .then(() => setRecordingState('idle'))
+              .catch((err) => {
+                console.error('[HomePage] Greeting audio playback error:', err);
+                setRecordingState('idle');
+              });
+          }
           break;
 
         case 'transcription_complete':
@@ -191,7 +202,7 @@ export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentT
           setTranscription(null);
           setResponse(null);
           setRecordingState('playing');
-          // 播放音频
+          // 直接播放音频
           console.log('[HomePage] 调用 audioService.playBase64Audio...');
           audioService
             .playBase64Audio(message.audio_data, message.audio_format)
@@ -221,7 +232,7 @@ export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentT
 
   const handlePressIn = useCallback(async () => {
     setError(null);
-    // 不清空之前的转录和回复，保留历史记录
+    // 清空当前转录和回复
     setTranscription(null);
     setResponse(null);
     setRecordingState('recording');
