@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useMemo } from 'react';
+import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import { useConversationStore } from '../stores/conversationStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { wsService } from '../services/websocket';
@@ -28,7 +28,6 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
     setRecordingState,
     setTranscription,
     setResponse,
-    appendResponse,
     addMessage,
     setError,
   } = useConversationStore();
@@ -36,9 +35,7 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
   const { selectedDialect, setSelectedDialect, language } = useSettingsStore();
   const t = useMemo(() => getI18n(language), [language]);
   const sessionIdRef = useRef<string>(sessionId || generateSessionId());
-  const initSentRef = useRef<boolean>(false);
-  const greetingReceivedRef = useRef<boolean>(false);
-  const greetingAudioPendingRef = useRef<boolean>(false);
+  const [volumeLevel, setVolumeLevel] = useState(0);
 
   useEffect(() => {
     if (!sessionId) {
@@ -52,36 +49,8 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
   useEffect(() => {
     wsService.connect();
 
-    // 连接成功后发送初始化消息，触发开场白（只发送一次）
-    const unsubConnect = wsService.onConnect(() => {
-      if (!initSentRef.current) {
-        initSentRef.current = true;
-        console.log('[HomePage] WebSocket connected, sending init message');
-        wsService.send({
-          type: 'init',
-          session_id: sessionIdRef.current,
-          dialect: selectedDialect,
-        });
-      }
-    });
-
     const unsubscribe = wsService.onMessage((message: ServerMessage) => {
       switch (message.type) {
-        case 'greeting':
-          // 开场白消息 —— 显示 AI 介绍（只处理一次）
-          if (!greetingReceivedRef.current) {
-            greetingReceivedRef.current = true;
-            greetingAudioPendingRef.current = true; // 标记下一个 audio_response 是开场白语音
-            addMessage({
-              id: 'greeting_' + Date.now().toString(),
-              role: 'assistant',
-              text: message.text,
-              dialect: message.dialect,
-              timestamp: Date.now(),
-            });
-          }
-          break;
-
         case 'transcription_complete':
           setTranscription(message.text);
           addMessage({
@@ -91,18 +60,29 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
             dialect: message.dialect,
             timestamp: Date.now(),
           });
+          // 用户消息已保存到历史，清空当前转录显示
           setTranscription(null);
           break;
 
         case 'llm_chunk':
-          // 流式 LLM 文本块
-          if (!message.done) {
-            appendResponse(message.chunk);
-          }
+          // 流式 LLM 文本：追加到当前回复
+          setResponse((prev: string | null) => (prev || '') + message.chunk);
           break;
 
         case 'llm_response':
+          // LLM 完整回答（流式结束标记）
           setResponse(message.text);
+          break;
+
+        case 'welcome':
+          // 开场白消息：添加到对话历史
+          addMessage({
+            id: 'welcome_' + Date.now().toString(),
+            role: 'assistant',
+            text: message.text,
+            dialect: message.dialect,
+            timestamp: Date.now(),
+          });
           break;
 
         case 'audio_response':
@@ -112,59 +92,44 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
             dataLength: message.audio_data?.length || 0,
             textPreview: message.text?.slice(0, 50),
           });
-          // 如果是开场白的语音，只播放音频，不再重复添加消息
-          if (greetingAudioPendingRef.current) {
-            greetingAudioPendingRef.current = false;
-            setRecordingState('playing');
-            console.log('[HomePage] 播放开场白语音...');
-            audioService
-              .playBase64Audio(message.audio_data, message.audio_format)
-              .then(() => {
-                console.log('[HomePage] 开场白语音播放完成');
-                setRecordingState('idle');
-              })
-              .catch((err) => {
-                console.error('[HomePage] Audio playback error:', err);
-                setRecordingState('idle');
-              });
-          } else {
-            addMessage({
-              id: Date.now().toString(),
-              role: 'assistant',
-              text: message.text,
-              dialect: selectedDialect,
-              audioData: message.audio_data,
-              timestamp: Date.now(),
+          addMessage({
+            id: Date.now().toString(),
+            role: 'assistant',
+            text: message.text,
+            dialect: selectedDialect,
+            audioData: message.audio_data,
+            timestamp: Date.now(),
+          });
+          // 清空当前显示，已保存到历史记录
+          setTranscription(null);
+          setResponse(null);
+          setRecordingState('playing');
+          // 播放音频
+          console.log('[HomePage] 调用 audioService.playBase64Audio...');
+          audioService
+            .playBase64Audio(message.audio_data, message.audio_format)
+            .then(() => {
+              console.log('[HomePage] 音频播放完成');
+              setRecordingState('idle');
+            })
+            .catch((err) => {
+              console.error('[HomePage] Audio playback error:', err);
+              setRecordingState('idle');
             });
-            setTranscription(null);
-            setResponse(null);
-            setRecordingState('playing');
-            console.log('[HomePage] 调用 audioService.playBase64Audio...');
-            audioService
-              .playBase64Audio(message.audio_data, message.audio_format)
-              .then(() => {
-                console.log('[HomePage] 音频播放完成');
-                setRecordingState('idle');
-              })
-              .catch((err) => {
-                console.error('[HomePage] Audio playback error:', err);
-                setRecordingState('idle');
-              });
-          }
           break;
 
         case 'error':
           setError(message.message);
+          setRecordingState('idle');
           break;
       }
     });
 
     return () => {
-      unsubConnect();
       unsubscribe();
       wsService.disconnect();
     };
-  }, [selectedDialect, setTranscription, addMessage, setResponse, appendResponse, setRecordingState, setError]);
+  }, [selectedDialect, setTranscription, addMessage, setResponse, setRecordingState, setError]);
 
   const handlePressIn = useCallback(async () => {
     setError(null);
@@ -189,6 +154,7 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
 
     // 开始录音
     try {
+      audioService.onVolumeChange(setVolumeLevel);
       await audioService.startRecording();
     } catch (err) {
       console.error('Recording start error:', err);
@@ -199,6 +165,7 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
 
   const handlePressOut = useCallback(async () => {
     setRecordingState('processing');
+    setVolumeLevel(0);
 
     try {
       const audioBase64 = await audioService.stopRecording();
@@ -285,6 +252,7 @@ export function HomePage({ onNavigateSettings }: HomePageProps) {
       {/* 波形可视化 */}
       <WaveformVisualizer
         isActive={recordingState === 'recording'}
+        volumeLevel={volumeLevel}
         color={recordingState === 'recording' ? '#FF3B30' : '#FF6B35'}
       />
 

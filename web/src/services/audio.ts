@@ -9,12 +9,26 @@ class AudioService {
   private mediaStream: MediaStream | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private highPassFilter: BiquadFilterNode | null = null;
   private audioChunks: Float32Array[] = [];
   private currentAudio: HTMLAudioElement | null = null;
   private _isRecording = false;
+  private _currentVolume = 0;
+  private _volumeCallback: ((volume: number) => void) | null = null;
 
   get isRecording(): boolean {
     return this._isRecording;
+  }
+
+  get currentVolume(): number {
+    return this._currentVolume;
+  }
+
+  /**
+   * 注册音量变化回调，录音期间实时推送 RMS 音量 (0.0 ~ 1.0)
+   */
+  onVolumeChange(callback: ((volume: number) => void) | null): void {
+    this._volumeCallback = callback;
   }
 
   /**
@@ -59,6 +73,12 @@ class AudioService {
     // 创建源节点
     this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
 
+    // 创建高通滤波器，去除 80Hz 以下低频噪声
+    this.highPassFilter = this.audioContext.createBiquadFilter();
+    this.highPassFilter.type = 'highpass';
+    this.highPassFilter.frequency.value = CONFIG.AUDIO.HIGH_PASS_FREQUENCY;
+    this.highPassFilter.Q.value = 0.707; // Butterworth
+
     // 创建 ScriptProcessorNode 来处理音频数据
     // bufferSize = 4096, 1 个输入通道, 1 个输出通道
     this.processorNode = this.audioContext.createScriptProcessor(4096, 1, 1);
@@ -68,12 +88,32 @@ class AudioService {
     // 处理音频数据
     this.processorNode.onaudioprocess = (event) => {
       const inputData = event.inputBuffer.getChannelData(0);
-      // 复制数据，因为 buffer 会被重用
-      this.audioChunks.push(new Float32Array(inputData));
+
+      // 计算 RMS 音量
+      let sumSq = 0;
+      for (let i = 0; i < inputData.length; i++) {
+        sumSq += inputData[i] * inputData[i];
+      }
+      const rms = Math.sqrt(sumSq / inputData.length);
+
+      // EMA 平滑
+      const smoothing = CONFIG.AUDIO.VOLUME_SMOOTHING;
+      this._currentVolume = smoothing * rms + (1 - smoothing) * this._currentVolume;
+      if (this._volumeCallback) {
+        this._volumeCallback(this._currentVolume);
+      }
+
+      // Noise gate: RMS 低于阈值时清零
+      if (rms < CONFIG.AUDIO.NOISE_GATE_THRESHOLD) {
+        this.audioChunks.push(new Float32Array(inputData.length)); // 全零
+      } else {
+        this.audioChunks.push(new Float32Array(inputData));
+      }
     };
 
-    // 连接节点
-    this.sourceNode.connect(this.processorNode);
+    // 连接节点: source → highpass → processor → destination
+    this.sourceNode.connect(this.highPassFilter);
+    this.highPassFilter.connect(this.processorNode);
     this.processorNode.connect(this.audioContext.destination);
 
     this._isRecording = true;
@@ -93,6 +133,7 @@ class AudioService {
 
     // 断开节点
     this.processorNode?.disconnect();
+    this.highPassFilter?.disconnect();
     this.sourceNode?.disconnect();
 
     // 停止所有音轨
@@ -141,9 +182,12 @@ class AudioService {
     // 清理
     this.audioChunks = [];
     this.processorNode = null;
+    this.highPassFilter = null;
     this.sourceNode = null;
     this.mediaStream = null;
     this.audioContext = null;
+    this._currentVolume = 0;
+    this._volumeCallback = null;
 
     return base64;
   }

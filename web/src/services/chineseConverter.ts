@@ -10,6 +10,7 @@ const converter = {
  * 将简体中文转换为繁体中文
  */
 export function toTraditional(text: string): string {
+  if (!text || typeof text !== 'string') return '';
   return converter.s2t(text);
 }
 
@@ -17,6 +18,7 @@ export function toTraditional(text: string): string {
  * 将繁体中文转换为简体中文
  */
 export function toSimplified(text: string): string {
+  if (!text || typeof text !== 'string') return '';
   return converter.t2s(text);
 }
 
@@ -26,6 +28,7 @@ export function toSimplified(text: string): string {
  * @param language 目标语言 'zh-CN' | 'zh-TW'
  */
 export function convertByLanguage(text: string, language: 'zh-CN' | 'zh-TW'): string {
+  if (!text || typeof text !== 'string') return '';
   if (language === 'zh-TW') {
     return toTraditional(text);
   }
