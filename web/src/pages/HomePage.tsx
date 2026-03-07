@@ -30,6 +30,7 @@ export function HomePage({ activeSessionId, onNewChat }: HomePageProps) {
     setRecordingState,
     setTranscription,
     setResponse,
+    appendResponse,
     addMessage,
     setError,
     reset,
@@ -165,7 +166,7 @@ export function HomePage({ activeSessionId, onNewChat }: HomePageProps) {
         setTranscription(null);
       } else if (message.type === 'llm_chunk') {
         // 流式 LLM 文本：追加到当前回复
-        setResponse((prev: string | null) => (prev || '') + message.chunk);
+        appendResponse(message.chunk);
       } else if (message.type === 'llm_response') {
         // LLM 完整回答
         setResponse(message.text);
@@ -213,7 +214,7 @@ export function HomePage({ activeSessionId, onNewChat }: HomePageProps) {
       unsubscribeMessage();
       wsService.disconnect();
     };
-  }, [selectedDialect, setTranscription, addMessage, setResponse, setRecordingState, setError]);
+  }, [selectedDialect, setTranscription, addMessage, setResponse, appendResponse, setRecordingState, setError]);
 
   const handlePressIn = useCallback(async () => {
     setError(null);

@@ -137,9 +137,7 @@ function App() {
             {currentPage === 'home' && (
               <HomePage
                 activeSessionId={activeSessionId}
-                onSelectSession={handleSelectSession}
                 onNewChat={handleNewChat}
-                currentTitle={getCurrentSessionTitle()}
               />
             )}
             {currentPage === 'settings' && <SettingsPage onBack={() => setCurrentPage('home')} />}
