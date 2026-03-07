@@ -16,7 +16,7 @@ function App() {
   const [hasStarted, setHasStarted] = useState(false);
   const { language } = useSettingsStore();
   const t = getI18n(language);
-  const { activeSessionId, setActiveSession, createNewSession, getSessionById } = useChatHistoryStore();
+  const { activeSessionId, setActiveSession, createNewSession } = useChatHistoryStore();
   const { reset } = useConversationStore();
 
   // 检查是否已经启动过（用于页面刷新时直接显示主界面）
@@ -35,37 +35,6 @@ function App() {
   const handleSelectSession = (sessionId: string) => {
     setActiveSession(sessionId);
     setCurrentPage('home');
-  };
-
-  // 生成会话标题（根据语言）
-  const generateTitle = (firstMessage: string): string => {
-    const maxLength = 20;
-    if (firstMessage.length <= maxLength) {
-      return firstMessage;
-    }
-    return firstMessage.substring(0, maxLength) + '...';
-  };
-
-  // 获取当前会话标题
-  const getCurrentSessionTitle = (): string => {
-    const welcomeText = t.welcomeMessage;
-
-    if (!activeSessionId) {
-      return welcomeText;
-    }
-    const session = getSessionById(activeSessionId);
-    if (!session) {
-      return welcomeText;
-    }
-    // 如果是默认标题"新对话"或"新對話"，显示欢迎语
-    if (session.title === '新对话' || session.title === '新對話') {
-      return welcomeText;
-    }
-    // 如果有原始第一条消息，根据当前语言重新生成标题
-    if (session.originalFirstMessage) {
-      return generateTitle(session.originalFirstMessage);
-    }
-    return session.title;
   };
 
   // 创建新对话
