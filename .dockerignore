@@ -11,7 +11,11 @@
 
 # Node.js
 node_modules
+web/node_modules
+frontend/node_modules
 *.log
+dist
+build
 
 # Python
 __pycache__

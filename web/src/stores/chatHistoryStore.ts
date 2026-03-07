@@ -89,7 +89,7 @@ export const useChatHistoryStore = create<ChatHistoryState>((set, get) => ({
   },
 
   addMessageToCurrentSession: (message: ConversationMessage): string => {
-    const { activeSessionId, sessions } = get();
+    const { activeSessionId } = get();
 
     if (!activeSessionId) {
       // 如果没有活跃会话，创建一个新会话

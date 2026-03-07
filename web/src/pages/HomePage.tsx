@@ -15,13 +15,10 @@ import './HomePage.css';
 
 interface HomePageProps {
   activeSessionId: string | null;
-  onSelectSession: (sessionId: string) => void;
   onNewChat: () => void;
-  currentTitle?: string;
-  onUpdateTitle?: (title: string) => void;
 }
 
-export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentTitle, onUpdateTitle }: HomePageProps) {
+export function HomePage({ activeSessionId, onNewChat }: HomePageProps) {
   const {
     sessionId,
     recordingState,
@@ -121,105 +118,93 @@ export function HomePage({ activeSessionId, onSelectSession, onNewChat, currentT
     });
 
     const unsubscribeMessage = wsService.onMessage((message: ServerMessage) => {
-      switch (message.type) {
-        case 'greeting':
-          // 开场白消息
-          console.log('[HomePage] 收到 greeting:', message.text);
-          setResponse(message.text);
-          // 如果有音频数据，直接播放
-          if (message.audio_data) {
-            setRecordingState('playing');
-            audioService
-              .playBase64Audio(message.audio_data, message.audio_format || 'wav')
-              .then(() => setRecordingState('idle'))
-              .catch((err) => {
-                console.error('[HomePage] Greeting audio playback error:', err);
-                setRecordingState('idle');
-              });
-          }
-          break;
-
-        case 'transcription_complete':
-          setTranscription(message.text);
-          const userMsg = {
-            id: Date.now().toString(),
-            role: 'user' as const,
-            text: message.text,
-            dialect: message.dialect,
-            timestamp: Date.now(),
-          };
-          addMessage(userMsg);
-          // 添加消息并获取实际使用的会话 ID
-          const actualSessionId = addMessageToCurrentSession(userMsg);
-          console.log('消息添加到会话:', actualSessionId);
-
-          // 如果是第一条消息且还未生成标题，生成智能标题
-          if (actualSessionId && !sessionTitleGeneratedRef.current.has(actualSessionId)) {
-            sessionTitleGeneratedRef.current.add(actualSessionId);
-            const generatedTitle = generateSmartTitle(message.text);
-            console.log('生成新标题:', generatedTitle, '会话 ID:', actualSessionId);
-            // 同时存储标题和原始消息
-            updateSessionTitle(actualSessionId, generatedTitle, message.text);
-            // 验证更新后的标题
-            setTimeout(() => {
-              const session = getSessionById(actualSessionId);
-              console.log('更新后会话标题:', session?.title, '原始消息:', session?.originalFirstMessage);
-            }, 100);
-          }
-
-          // 用户消息已保存到历史，清空当前转录显示
-          setTranscription(null);
-          break;
-
-        case 'llm_chunk':
-          // 流式 LLM 文本：追加到当前回复
-          setResponse((prev: string | null) => (prev || '') + message.chunk);
-          break;
-
-        case 'llm_response':
-          // LLM 完整回答
-          setResponse(message.text);
-          break;
-
-        case 'audio_response':
-          console.log('[HomePage] 收到 audio_response:', {
-            format: message.audio_format,
-            duration: message.duration_ms,
-            dataLength: message.audio_data?.length || 0,
-            textPreview: message.text?.slice(0, 50),
-          });
-          const assistantMsg = {
-            id: Date.now().toString(),
-            role: 'assistant' as const,
-            text: message.text,
-            dialect: selectedDialect,
-            audioData: message.audio_data,
-            timestamp: Date.now(),
-          };
-          addMessage(assistantMsg);
-          addMessageToCurrentSession(assistantMsg);
-          // 清空当前显示，已保存到历史记录
-          setTranscription(null);
-          setResponse(null);
+      if (message.type === 'greeting') {
+        // 开场白消息
+        console.log('[HomePage] 收到 greeting:', message.text);
+        setResponse(message.text);
+        // 如果有音频数据，直接播放
+        if (message.audio_data) {
           setRecordingState('playing');
-          // 直接播放音频
-          console.log('[HomePage] 调用 audioService.playBase64Audio...');
           audioService
-            .playBase64Audio(message.audio_data, message.audio_format)
-            .then(() => {
-              console.log('[HomePage] 音频播放完成');
-              setRecordingState('idle');
-            })
+            .playBase64Audio(message.audio_data, message.audio_format || 'wav')
+            .then(() => setRecordingState('idle'))
             .catch((err) => {
-              console.error('[HomePage] Audio playback error:', err);
+              console.error('[HomePage] Greeting audio playback error:', err);
               setRecordingState('idle');
             });
-          break;
+        }
+      } else if (message.type === 'transcription_complete') {
+        setTranscription(message.text);
+        const userMsg = {
+          id: Date.now().toString(),
+          role: 'user' as const,
+          text: message.text,
+          dialect: message.dialect,
+          timestamp: Date.now(),
+        };
+        addMessage(userMsg);
+        // 添加消息并获取实际使用的会话 ID
+        const actualSessionId = addMessageToCurrentSession(userMsg);
+        console.log('消息添加到会话:', actualSessionId);
 
-        case 'error':
-          setError(message.message);
-          setRecordingState('idle');
-          break;
+        // 如果是第一条消息且还未生成标题，生成智能标题
+        if (actualSessionId && !sessionTitleGeneratedRef.current.has(actualSessionId)) {
+          sessionTitleGeneratedRef.current.add(actualSessionId);
+          const generatedTitle = generateSmartTitle(message.text);
+          console.log('生成新标题:', generatedTitle, '会话 ID:', actualSessionId);
+          // 同时存储标题和原始消息
+          updateSessionTitle(actualSessionId, generatedTitle, message.text);
+          // 验证更新后的标题
+          setTimeout(() => {
+            const session = getSessionById(actualSessionId);
+            console.log('更新后会话标题:', session?.title, '原始消息:', session?.originalFirstMessage);
+          }, 100);
+        }
+
+        // 用户消息已保存到历史，清空当前转录显示
+        setTranscription(null);
+      } else if (message.type === 'llm_chunk') {
+        // 流式 LLM 文本：追加到当前回复
+        setResponse((prev: string | null) => (prev || '') + message.chunk);
+      } else if (message.type === 'llm_response') {
+        // LLM 完整回答
+        setResponse(message.text);
+      } else if (message.type === 'audio_response') {
+        console.log('[HomePage] 收到 audio_response:', {
+          format: message.audio_format,
+          duration: message.duration_ms,
+          dataLength: message.audio_data?.length || 0,
+          textPreview: message.text?.slice(0, 50),
+        });
+        const assistantMsg = {
+          id: Date.now().toString(),
+          role: 'assistant' as const,
+          text: message.text,
+          dialect: selectedDialect,
+          audioData: message.audio_data,
+          timestamp: Date.now(),
+        };
+        addMessage(assistantMsg);
+        addMessageToCurrentSession(assistantMsg);
+        // 清空当前显示，已保存到历史记录
+        setTranscription(null);
+        setResponse(null);
+        setRecordingState('playing');
+        // 直接播放音频
+        console.log('[HomePage] 调用 audioService.playBase64Audio...');
+        audioService
+          .playBase64Audio(message.audio_data, message.audio_format)
+          .then(() => {
+            console.log('[HomePage] 音频播放完成');
+            setRecordingState('idle');
+          })
+          .catch((err) => {
+            console.error('[HomePage] Audio playback error:', err);
+            setRecordingState('idle');
+          });
+      } else if (message.type === 'error') {
+        setError(message.message);
+        setRecordingState('idle');
       }
     });
 
